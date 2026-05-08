@@ -1,9 +1,8 @@
 import { Canvas } from '@react-three/fiber';
-import { OrbitControls } from '@react-three/drei';
 
 import NeuralOrb from '../entities/NeuralOrb';
 import TunnelField from './TunnelField';
-import TunnelCamera from './TunnelCamera';
+import TunnelCameraController from './TunnelCameraController';
 
 export default function WorldEngine() {
   return (
@@ -37,10 +36,7 @@ export default function WorldEngine() {
       {/* SYSTEM ENTITIES */}
       <NeuralOrb />
       <TunnelField />
-      <TunnelCamera />
-
-      {/* CONTROLS */}
-      <OrbitControls />
+      <TunnelCameraController />
     </Canvas>
   );
 }
