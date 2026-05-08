@@ -2,6 +2,7 @@ import { useFrame } from '@react-three/fiber';
 import { useMemo, useRef } from 'react';
 import { COLORS } from '../core/colorSystem';
 import useTunnelStore from '../core/tunnelStore';
+import { useThree } from '@react-three/fiber';
 
 function createParticlePositions() {
   const count = 4000;
@@ -24,8 +25,11 @@ function createParticlePositions() {
 
 export default function TunnelParticles({ color = 'BLUE', position = [0, 0, -10] }) {
   const ref = useRef();
+  const targetPositionsRef = useRef(createParticlePositions());
+  const { camera } = useThree();
 
   const activeTunnel = useTunnelStore((s) => s.activeTunnel);
+  const activePosition = useTunnelStore((s) => s.activePosition);
   const isActive = activeTunnel === color;
 
   // 🌌 FIXED PARTICLE COUNT (to avoid buffer resize errors)
@@ -35,13 +39,31 @@ export default function TunnelParticles({ color = 'BLUE', position = [0, 0, -10]
     if (!ref.current) return;
 
     const pos = ref.current.geometry.attributes.position.array;
+    const count = pos.length / 3;
 
-    // 🌌 slower + longer formation when active
-    const targetDepth = isActive ? -120 : -15;
+    // Update target positions
+    if (isActive) {
+      for (let i = 0; i < count; i++) {
+        const angle = (i / count) * Math.PI * 2;
+        const radius = 20 + Math.random() * 10;
+        const x = camera.position.x + Math.cos(angle) * radius;
+        const y = camera.position.y + Math.sin(angle) * radius;
+        const z = camera.position.z + (Math.random() - 0.5) * 50; // Short cylinder for halo
+        targetPositionsRef.current[i * 3] = x;
+        targetPositionsRef.current[i * 3 + 1] = y;
+        targetPositionsRef.current[i * 3 + 2] = z;
+      }
+    } else {
+      // Reset to original tunnel positions
+      const original = createParticlePositions();
+      for (let i = 0; i < pos.length; i++) {
+        targetPositionsRef.current[i] = original[i] + position[0]; // Offset by tunnel position
+      }
+    }
 
-    for (let i = 0; i < pos.length; i += 3) {
-      pos[i + 2] += (targetDepth - pos[i + 2]) * (isActive ? 0.004 : 0.012);
-      pos[i] += Math.sin(state.clock.elapsedTime + i) * 0.0015;
+    // Animate particles towards target positions
+    for (let i = 0; i < pos.length; i++) {
+      pos[i] += (targetPositionsRef.current[i] - pos[i]) * (isActive ? 0.02 : 0.01);
     }
 
     ref.current.rotation.z = state.clock.elapsedTime * (isActive ? 0.18 : 0.05);
