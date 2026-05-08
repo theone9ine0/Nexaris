@@ -44,11 +44,12 @@ export default function TunnelParticles({ color = 'BLUE', position = [0, 0, -10]
     // Update target positions
     if (isActive) {
       for (let i = 0; i < count; i++) {
-        const angle = (i / count) * Math.PI * 2;
+        const phi = Math.acos(2 * Math.random() - 1); // polar angle
+        const theta = Math.random() * Math.PI * 2; // azimuthal angle
         const radius = 20 + Math.random() * 10;
-        const x = camera.position.x + Math.cos(angle) * radius;
-        const y = camera.position.y + Math.sin(angle) * radius;
-        const z = camera.position.z + (Math.random() - 0.5) * 50; // Short cylinder for halo
+        const x = camera.position.x + radius * Math.sin(phi) * Math.cos(theta);
+        const y = camera.position.y + radius * Math.sin(phi) * Math.sin(theta);
+        const z = camera.position.z + radius * Math.cos(phi);
         targetPositionsRef.current[i * 3] = x;
         targetPositionsRef.current[i * 3 + 1] = y;
         targetPositionsRef.current[i * 3 + 2] = z;
