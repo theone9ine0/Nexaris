@@ -4,20 +4,29 @@ import { COLORS } from '../core/colorSystem';
 import useTunnelStore from '../core/tunnelStore';
 import { useThree } from '@react-three/fiber';
 
-function createParticlePositions() {
+function createParticlePositions(color) {
   const count = 4000;
   const positions = new Float32Array(count * 3);
+
+  const isVertical = color === 'BLUE'; // Make BLUE tunnel vertical
 
   for (let i = 0; i < count; i++) {
     const angle = (i / count) * Math.PI * 2;
     const radius = 20 + Math.random() * 10;
     const x = Math.cos(angle) * radius;
     const y = Math.sin(angle) * radius;
-    const z = (Math.random() - 0.5) * 200;
+    const z = (Math.random() - 0.5) * 1000;
 
-    positions[i * 3] = x;
-    positions[i * 3 + 1] = y;
-    positions[i * 3 + 2] = z;
+    if (isVertical) {
+      // Swap y and z for vertical tunnel
+      positions[i * 3] = x;
+      positions[i * 3 + 1] = z; // y becomes the long axis
+      positions[i * 3 + 2] = y;
+    } else {
+      positions[i * 3] = x;
+      positions[i * 3 + 1] = y;
+      positions[i * 3 + 2] = z;
+    }
   }
 
   return positions;
@@ -33,7 +42,7 @@ export default function TunnelParticles({ color = 'BLUE', position = [0, 0, -10]
   const isActive = activeTunnel === color;
 
   // 🌌 FIXED PARTICLE COUNT (to avoid buffer resize errors)
-  const particles = useMemo(() => createParticlePositions(), []); // No dependency, create once
+  const particles = useMemo(() => createParticlePositions(color), [color]); // No dependency, create once
 
   useFrame((state) => {
     if (!ref.current) return;
@@ -56,7 +65,7 @@ export default function TunnelParticles({ color = 'BLUE', position = [0, 0, -10]
       }
     } else {
       // Reset to original tunnel positions
-      const original = createParticlePositions();
+      const original = createParticlePositions(color);
       for (let i = 0; i < pos.length; i++) {
         targetPositionsRef.current[i] = original[i] + position[0]; // Offset by tunnel position
       }

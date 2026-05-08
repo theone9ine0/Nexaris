@@ -25,7 +25,7 @@ export default function TunnelCameraController() {
   }, []);
 
   useFrame((state, delta) => {
-    const speed = 20 * delta; // Adjust speed as needed
+    const speed = 100 * delta; // Increased speed for longer tunnels (100 units/second)
     const direction = new Vector3();
 
     if (keys.KeyW) direction.add(camera.getWorldDirection(new Vector3()));
@@ -54,7 +54,13 @@ export default function TunnelCameraController() {
       camera.position.set(entryX, entryY, entryZ);
 
       if (controlsRef.current) {
-        controlsRef.current.target.set(entryX, entryY, entryZ - 50);
+        if (activeTunnel === 'BLUE') {
+          // Vertical tunnel: look down Y axis
+          controlsRef.current.target.set(entryX, entryY - 500, entryZ);
+        } else {
+          // Horizontal tunnel: look down Z axis
+          controlsRef.current.target.set(entryX, entryY, entryZ - 500);
+        }
         controlsRef.current.update();
         controlsRef.current.enabled = true;
       }
