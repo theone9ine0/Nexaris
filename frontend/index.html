@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Nexaris Terminal</title>
+
+<style>
+body {
+    margin: 0;
+    font-family: Arial;
+    background: #0f0f0f;
+    color: white;
+    display: flex;
+    justify-content: center;
+}
+
+.container {
+    width: 900px;
+    margin-top: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.panel {
+    border: 1px solid #333;
+    border-radius: 8px;
+    padding: 12px;
+    background: #151515;
+}
+
+h2 { margin: 0 0 10px 0; }
+
+/* CHAT */
+#chatBox {
+    height: 180px;
+    overflow-y: auto;
+    background: #111;
+    padding: 10px;
+    border: 1px solid #222;
+}
+body {
+    margin: 0;
+    background: #0a0a0a;
+    color: #d0d0d0;
+    font-family: Consolas, monospace;
+}
+
+#terminalOutput {
+    padding: 16px;
+    white-space: pre-wrap;
+    line-height: 1.4;
+    font-size: 14px;
+}
+
+.terminal-block {
+    margin-bottom: 14px;
+}
+
+.command-header {
+    color: #7ee787;
+}
+
+.command-output {
+    margin-top: 6px;
+    padding-left: 18px;
+}
+.msg { margin: 5px 0; white-space: pre-wrap; }
+.user { color: #4fc3f7; }
+.ai { color: #81c784; }
+
+/* TERMINAL */
+#terminalOutput {
+    height: 320px;
+    overflow-y: auto;
+    background: black;
+    color: #00ff99;
+    padding: 10px;
+    font-family: monospace;
+    border: 1px solid #222;
+}
+
+.term-block {
+    border-bottom: 1px solid #222;
+    padding: 6px 0;
+}
+
+.term-header {
+    cursor: pointer;
+    color: #00ff99;
+}
+
+.term-output {
+    padding-left: 12px;
+    color: #ccc;
+}
+
+/* EXPLORER */
+#fileTree {
+    font-family: monospace;
+    font-size: 13px;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <!-- CHAT -->
+    <div class="panel">
+        <h2>Chat</h2>
+        <div id="chatBox"></div>
+        <input id="chatInput" placeholder="chat..." />
+        <button onclick="sendChat()">Send</button>
+    </div>
+
+    <!-- TERMINAL -->
+    <div class="panel">
+        <h2>Terminal</h2>
+        <input id="terminalInput" placeholder="command..." />
+        <button onclick="runTerminalFromInput()">Run</button>
+        <div id="terminalOutput"></div>
+    </div>
+
+    <!-- EXPLORER -->
+    <div class="panel">
+        <h2>Explorer</h2>
+        <div id="fileTree"></div>
+    </div>
+
+</div>
+
+<script>
+
+/* ---------------- STATE ---------------- */
+
+let kernelState = {
+    cwd: "",
+    terminalStream: [],
+    expanded: new Set()
+};
+
+/* ---------------- DOM ---------------- */
+
+const chatInput = document.getElementById("chatInput");
+const chatBox = document.getElementById("chatBox");
+
+const terminalInput = document.getElementById("terminalInput");
+const terminal = document.getElementById("terminalOutput");
+
+const fileTree = document.getElementById("fileTree");
+
+/* ---------------- ENTER KEY FIX ---------------- */
+
+terminalInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+        e.preventDefault();
+        runTerminalFromInput();
+    }
+});
+
+/* ---------------- TERMINAL INPUT ---------------- */
+
+function runTerminalFromInput() {
+    const cmd = terminalInput.value.trim();
+    if (!cmd) return;
+
+    terminalInput.value = "";
+    runTerminal(cmd);
+}
+
+/* ---------------- API WRAPPER ---------------- */
+
+async function apiTerminal(cmd) {
+    const res = await fetch("/terminal", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ command: cmd })
+    });
+
+    return await res.json();
+}
+
+/* ---------------- TERMINAL CORE ---------------- */
+
+async function runTerminal(cmd) {
+    const data = await apiTerminal(cmd);
+
+    kernelState.cwd = data.cwd;
+
+    kernelState.terminalStream.push({
+        id: crypto.randomUUID(),
+        command: cmd,
+        cwd: data.cwd,
+        status: "done",
+        output: formatOutput(data),
+        timestamp: Date.now()
+    });
+
+    renderTerminal();
+    refreshExplorer();
+}
+
+/* ---------------- FORMAT OUTPUT ---------------- */
+
+function formatOutput(data) {
+    const output = data.output;
+
+    if (!output) return [];
+
+    if (typeof output === "string") {
+        return output.split("\n").map(x => ({
+            label: x
+        }));
+    }
+
+    if (Array.isArray(output)) {
+        return output.map(item => ({
+            label: typeof item === "string"
+                ? item
+                : (item.name || item.label || JSON.stringify(item))
+        }));
+    }
+
+    return [{ label: JSON.stringify(output) }];
+}
+
+
+function createBlock(block) {
+
+    const wrapper = document.createElement("div");
+    wrapper.className = "term-block";
+
+    // HEADER
+    const header = document.createElement("div");
+    header.className = "term-header";
+
+    header.textContent =
+        `▸ ${block.command} [${block.status}] @ ${block.cwd}`;
+
+    // OUTPUT
+    const output = document.createElement("div");
+    output.className = "term-output";
+
+    // NORMAL OUTPUT
+    (block.output || []).forEach(line => {
+
+        const div = document.createElement("div");
+
+        div.textContent =
+            typeof line === "string"
+                ? line
+                : line.label;
+
+        output.appendChild(div);
+    });
+
+    // AI HINTS
+    if (block.ai_hints?.length) {
+
+        const hints = document.createElement("div");
+
+        hints.style.color = "#ffd166";
+        hints.style.marginTop = "10px";
+
+        block.ai_hints.forEach(hint => {
+
+            const div = document.createElement("div");
+
+            div.textContent = "AI: " + hint;
+
+            hints.appendChild(div);
+        });
+
+        output.appendChild(hints);
+    }
+
+    // COLLAPSE
+    header.onclick = () => {
+
+        output.style.display =
+            output.style.display === "none"
+                ? "block"
+                : "none";
+    };
+
+    wrapper.appendChild(header);
+    wrapper.appendChild(output);
+
+    return wrapper;
+}
+/* ---------------- RENDER TERMINAL ---------------- */
+
+function renderTerminal() {
+
+    terminal.innerHTML = "";
+
+    kernelState.terminalStream.forEach(block => {
+
+        const div = createBlock(block);
+
+        terminal.appendChild(div);
+    });
+
+    terminal.scrollTop = terminal.scrollHeight;
+}
+
+/* ---------------- BLOCK RENDER ---------------- */
+
+function createBlock(block) {
+    const wrapper = document.createElement("div");
+    wrapper.className = "term-block";
+
+    const header = document.createElement("div");
+    header.className = "term-header";
+    header.textContent =
+        `▸ ${block.command} [${block.status}] @ ${block.cwd}`;
+
+    const output = document.createElement("div");
+    output.className = "term-output";
+
+    (block.output || []).forEach(line => {
+        const div = document.createElement("div");
+        div.textContent = line.label;
+        output.appendChild(div);
+    });
+
+    header.onclick = () => {
+        output.style.display =
+            output.style.display === "none" ? "block" : "none";
+    };
+
+    wrapper.appendChild(header);
+    wrapper.appendChild(output);
+
+    return wrapper;
+}
+
+/* ---------------- CHAT ---------------- */
+
+async function sendChat() {
+    const msg = chatInput.value.trim();
+    if (!msg) return;
+
+    chatInput.value = "";
+
+    addMsg("You: " + msg, "user");
+
+    const res = await fetch("/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: msg })
+    });
+
+    const data = await res.json();
+    addMsg("AI: " + data.response, "ai");
+}
+
+function addMsg(text, type) {
+    const div = document.createElement("div");
+    div.className = "msg " + type;
+    div.textContent = text;
+    chatBox.appendChild(div);
+    chatBox.scrollTop = chatBox.scrollHeight;
+}
+
+/* ---------------- EXPLORER (basic placeholder) ---------------- */
+
+async function refreshExplorer() {
+    const res = await fetch("/fs/tree");
+    const data = await res.json();
+
+    kernelState.cwd = data.cwd;
+    fileTree.textContent = JSON.stringify(data.tree, null, 2);
+}
+
+/* INIT */
+refreshExplorer();
+
+</script>
+
+</body>
+</html>

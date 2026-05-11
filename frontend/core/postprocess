@@ -1,0 +1,22 @@
+export function enhanceResult(cmd, result) {
+
+    const hints = [];
+
+    if (cmd.startsWith("ls")) {
+        hints.push("Try: cd <folder>");
+        hints.push("Try: edit <file>");
+    }
+
+    if (cmd.startsWith("cd")) {
+        hints.push("Use ls to inspect directory");
+    }
+
+    if (result?.output?.includes("not found")) {
+        hints.push("Command not recognized — try help");
+    }
+
+    return {
+        ...result,
+        ai_hints: hints
+    };
+}

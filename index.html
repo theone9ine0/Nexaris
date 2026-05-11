@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Nexaris IDE</title>
+
+<style>
+body {
+    margin: 0;
+    background: #1e1e1e;
+    color: white;
+    font-family: Arial;
+    display: flex;
+    height: 100vh;
+}
+
+/* SIDEBAR */
+#sidebar {
+    width: 250px;
+    background: #252526;
+    padding: 10px;
+    overflow-y: auto;
+}
+
+.folder {
+    color: #ffcc66;
+    cursor: pointer;
+}
+
+.file {
+    color: #9cdcfe;
+    cursor: pointer;
+    margin-left: 10px;
+}
+
+/* MAIN */
+#main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+}
+
+/* CHAT */
+#chat {
+    flex: 1;
+    padding: 10px;
+    overflow-y: auto;
+}
+
+.msg { margin: 6px 0; }
+.user { color: #4fc3f7; }
+.ai { color: #81c784; }
+
+/* TERMINAL */
+#terminal {
+    height: 200px;
+    background: black;
+    color: #00ff99;
+    padding: 10px;
+    font-family: monospace;
+    overflow-y: auto;
+}
+
+/* INPUT */
+#inputBar {
+    display: flex;
+    padding: 10px;
+    background: #2d2d2d;
+}
+
+input {
+    flex: 1;
+    padding: 8px;
+    background: #1e1e1e;
+    border: 1px solid #444;
+    color: white;
+}
+
+button {
+    margin-left: 10px;
+}
+</style>
+</head>
+
+<body>
+
+<!-- SIDEBAR -->
+<div id="sidebar">
+<h3>Explorer</h3>
+<div id="fileTree"></div>
+</div>
+
+<!-- MAIN -->
+<div id="main">
+
+<div id="chat"></div>
+
+<div id="terminal"></div>
+
+<div id="inputBar">
+    <input id="input" placeholder="chat or terminal command..." />
+    <button onclick="send()">Run</button>
+</div>
+
+</div>
+
+<script>
+const chat = document.getElementById("chat");
+const terminal = document.getElementById("terminal");
+const input = document.getElementById("input");
+
+// ---------------- SEND ----------------
+
+async function send() {
+    const value = input.value;
+    if (!value) return;
+
+    input.value = "";
+
+    // SIMPLE ROUTING RULE
+    if (value.startsWith("$")) {
+        runTerminal(value.slice(1));
+    } else {
+        runChat(value);
+    }
+}
+
+// ---------------- CHAT ----------------
+
+async function runChat(msg) {
+
+    chat.innerHTML += `<div class="msg user">You: ${msg}</div>`;
+
+    const res = await fetch("/chat", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({ message: msg })
+    });
+
+    const data = await res.json();
+
+    chat.innerHTML += `<div class="msg ai">AI: ${data.response}</div>`;
+}
+
+// ---------------- TERMINAL ----------------
+
+async function runTerminal(cmd) {
+
+    terminal.innerHTML += `> ${cmd}\n`;
+
+    const res = await fetch("/terminal", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({ command: cmd })
+    });
+
+    const data = await res.json();
+
+    terminal.innerHTML += `${data.output}\n`;
+    terminal.scrollTop = terminal.scrollHeight;
+}
+</script>
+
+</body>
+</html>

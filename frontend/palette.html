@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Kernel Palette</title>
+
+  <style>
+    body {
+      margin: 0;
+      background: #111;
+      color: #fff;
+      font-family: Arial;
+    }
+
+    h2, p {
+      padding-left: 20px;
+    }
+
+    #overlay {
+      position: fixed;
+      top: 20%;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 600px;
+      background: #1e1e1e;
+      border: 1px solid #333;
+      border-radius: 10px;
+      display: none;
+      flex-direction: column;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+      overflow: hidden;
+    }
+
+    #input {
+      padding: 14px;
+      font-size: 16px;
+      border: none;
+      outline: none;
+      background: #222;
+      color: white;
+    }
+
+    #results {
+      max-height: 400px;
+      overflow-y: auto;
+    }
+
+    .group {
+      padding: 8px 12px;
+      font-size: 12px;
+      opacity: 0.6;
+      background: #181818;
+      border-top: 1px solid #2a2a2a;
+    }
+
+    .item {
+      padding: 12px;
+      border-top: 1px solid #333;
+      cursor: pointer;
+      transition: background 0.1s;
+    }
+
+    .item:hover {
+      background: #2a2a2a;
+    }
+
+    .selected {
+      background: #444 !important;
+    }
+
+    .name {
+      font-weight: bold;
+      font-size: 14px;
+    }
+
+    .desc {
+      font-size: 12px;
+      opacity: 0.7;
+      margin-top: 4px;
+    }
+  </style>
+</head>
+
+<body>
+
+<h2>Kernel IDE</h2>
+<p>Press Ctrl + K to open Quick Pick</p>
+
+<div id="overlay">
+  <input id="input" placeholder="Type a command..." />
+  <div id="results"></div>
+</div>
+
+<script>
+const overlay = document.getElementById("overlay");
+const input = document.getElementById("input");
+const results = document.getElementById("results");
+
+let flatList = [];
+let selectedIndex = 0;
+
+// ---------------- OPEN/CLOSE ----------------
+
+document.addEventListener("keydown", async (e) => {
+
+  // CTRL + K
+  if (e.ctrlKey && e.key.toLowerCase() === "k") {
+    e.preventDefault();
+
+    overlay.style.display = "flex";
+    input.focus();
+
+    await search("");
+  }
+
+  // ESC
+  if (e.key === "Escape") {
+    overlay.style.display = "none";
+  }
+
+  if (overlay.style.display !== "flex") return;
+
+  const items = document.querySelectorAll(".item");
+
+  // DOWN
+  if (e.key === "ArrowDown") {
+    selectedIndex = Math.min(selectedIndex + 1, items.length - 1);
+    updateSelection();
+  }
+
+  // UP
+  if (e.key === "ArrowUp") {
+    selectedIndex = Math.max(selectedIndex - 1, 0);
+    updateSelection();
+  }
+
+  // ENTER
+  if (e.key === "Enter") {
+    const selected = flatList[selectedIndex];
+
+    if (selected) {
+      executeCommand(selected.name);
+    }
+  }
+});
+
+// ---------------- SEARCH ----------------
+
+async function search(query) {
+  const res = await fetch("/palette/search?q=" + encodeURIComponent(query));
+  const data = await res.json();
+
+  renderGroups(data.groups);
+}
+
+input.addEventListener("input", async () => {
+  await search(input.value);
+});
+
+// ---------------- RENDER ----------------
+
+function renderGroups(groups) {
+  results.innerHTML = "";
+
+  flatList = [];
+  selectedIndex = 0;
+
+  Object.keys(groups).forEach(category => {
+
+    const group = document.createElement("div");
+    group.className = "group";
+    group.innerText = category.toUpperCase();
+
+    results.appendChild(group);
+
+    groups[category].forEach(cmd => {
+
+      flatList.push(cmd);
+
+      const item = document.createElement("div");
+      item.className = "item";
+
+      item.innerHTML = `
+        <div class="name">${cmd.name}</div>
+        <div class="desc">${cmd.description}</div>
+      `;
+
+      item.onclick = () => {
+        executeCommand(cmd.name);
+      };
+
+      results.appendChild(item);
+    });
+  });
+
+  updateSelection();
+}
+
+// ---------------- SELECTION ----------------
+
+function updateSelection() {
+  const items = document.querySelectorAll(".item");
+
+  items.forEach((el, i) => {
+    el.classList.toggle("selected", i === selectedIndex);
+  });
+}
+
+// ---------------- EXECUTION ----------------
+
+async function executeCommand(command) {
+
+  console.log("Executing:", command);
+
+  await fetch("/terminal", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({
+      command: command
+    })
+  });
+
+  overlay.style.display = "none";
+}
+</script>
+
+</body>
+</html>
