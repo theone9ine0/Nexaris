@@ -1,5 +1,5 @@
 # kernel/registry.py
-
+REGISTRY = {}
 COMMANDS = {}
 
 def command(name: str, description: str = "", category: str = "general"):

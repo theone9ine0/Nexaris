@@ -1,3 +1,4 @@
+from click import prompt
 from openai import OpenAI
 import os
 
@@ -13,3 +14,4 @@ def get_response(message: str):
     )
 
     return response.choices[0].message.content
+print("LLM TEST FILE LOADED")

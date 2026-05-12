@@ -1,18 +1,21 @@
 import os
 from kernel.vfs import VirtualFileSystem
+from typing import Optional
+from kernel.executor import Executor
 
 
 class KernelState:
 
     def __init__(self):
-
+        self.executor: Optional[Executor] = None
         root = os.getcwd()
 
         self.vfs = VirtualFileSystem(root)
-
+        self.executor = None
         self.history = []
 
-        self.cwd = root   # 🔥 IMPORTANT: backend must track cwd too
+        # initialize cwd through vfs only
+        self.vfs.cwd = root
 
     @property
     def cwd(self):

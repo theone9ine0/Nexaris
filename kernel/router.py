@@ -1,46 +1,40 @@
-from kernel.registry import COMMANDS
-from kernel.context import KernelContext
-from kernel.shell import run_shell
 from kernel.analyzer import analyze_command
-from ai.interpreter import interpret_result
+from kernel.context import KernelContext
+from kernel.registry import COMMANDS
+from ai.ai import ai_chat
 
-def normalize(result, state):
 
-    if not isinstance(result, dict):
-        return {
-            "type": "text",
-            "output": str(result),
-            "cwd": state.cwd,
-            "meta": {}
-        }
-
-    result.setdefault("type", "text")
-    result.setdefault("meta", {})
-    result.setdefault("cwd", state.cwd)
-
-    return result
 def route(command: str, state):
 
     analysis = analyze_command(command)
 
-    if analysis["type"] == "empty":
+    if not analysis or analysis.get("type") == "empty":
         return {
-            "output": "",
-            "cwd": state.cwd
+            "channel": "system",
+            "type": "empty",
+            "data": ""
         }
 
     ctx = KernelContext(command, state)
-
-    base = analysis["base"]
+    base = analysis.get("base", "")
 
     handler = COMMANDS.get(base)
 
-    # Registered Python command
+    # ================= COMMAND PATH =================
     if handler:
         result = handler["fn"](ctx)
-        return interpret_result(command, result)
 
-    # Shell fallback
-    result = run_shell(command, ctx)
+        return {
+            "channel": "terminal",
+            "type": "command",
+            "data": result
+        }
 
-    return interpret_result(command, result)
+    # ================= AI PATH =================
+    ai_response = ai_chat(command)
+
+    return {
+        "channel": "chat",
+        "type": "ai",
+        "data": ai_response
+    }

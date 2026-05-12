@@ -109,14 +109,12 @@ const terminal = document.getElementById("terminal");
 const input = document.getElementById("input");
 
 // ---------------- SEND ----------------
-
 async function send() {
-    const value = input.value;
+    const value = input.value.trim();
     if (!value) return;
 
     input.value = "";
 
-    // SIMPLE ROUTING RULE
     if (value.startsWith("$")) {
         runTerminal(value.slice(1));
     } else {
@@ -130,7 +128,7 @@ async function runChat(msg) {
 
     chat.innerHTML += `<div class="msg user">You: ${msg}</div>`;
 
-    const res = await fetch("/chat", {
+    const res = await fetch("/input", {
         method: "POST",
         headers: {"Content-Type": "application/json"},
         body: JSON.stringify({ message: msg })

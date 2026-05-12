@@ -38,32 +38,7 @@ h2 { margin: 0 0 10px 0; }
     padding: 10px;
     border: 1px solid #222;
 }
-body {
-    margin: 0;
-    background: #0a0a0a;
-    color: #d0d0d0;
-    font-family: Consolas, monospace;
-}
 
-#terminalOutput {
-    padding: 16px;
-    white-space: pre-wrap;
-    line-height: 1.4;
-    font-size: 14px;
-}
-
-.terminal-block {
-    margin-bottom: 14px;
-}
-
-.command-header {
-    color: #7ee787;
-}
-
-.command-output {
-    margin-top: 6px;
-    padding-left: 18px;
-}
 .msg { margin: 5px 0; white-space: pre-wrap; }
 .user { color: #4fc3f7; }
 .ai { color: #81c784; }
@@ -132,12 +107,9 @@ body {
 
 <script>
 
-/* ---------------- STATE ---------------- */
-
 let kernelState = {
     cwd: "",
     terminalStream: [],
-    expanded: new Set()
 };
 
 /* ---------------- DOM ---------------- */
@@ -150,7 +122,7 @@ const terminal = document.getElementById("terminalOutput");
 
 const fileTree = document.getElementById("fileTree");
 
-/* ---------------- ENTER KEY FIX ---------------- */
+/* ---------------- ENTER KEY ---------------- */
 
 terminalInput.addEventListener("keydown", (e) => {
     if (e.key === "Enter") {
@@ -159,17 +131,7 @@ terminalInput.addEventListener("keydown", (e) => {
     }
 });
 
-/* ---------------- TERMINAL INPUT ---------------- */
-
-function runTerminalFromInput() {
-    const cmd = terminalInput.value.trim();
-    if (!cmd) return;
-
-    terminalInput.value = "";
-    runTerminal(cmd);
-}
-
-/* ---------------- API WRAPPER ---------------- */
+/* ---------------- API ---------------- */
 
 async function apiTerminal(cmd) {
     const res = await fetch("/terminal", {
@@ -181,17 +143,25 @@ async function apiTerminal(cmd) {
     return await res.json();
 }
 
-/* ---------------- TERMINAL CORE ---------------- */
+/* ---------------- TERMINAL ---------------- */
+
+function runTerminalFromInput() {
+    const cmd = terminalInput.value.trim();
+    if (!cmd) return;
+
+    terminalInput.value = "";
+    runTerminal(cmd);
+}
 
 async function runTerminal(cmd) {
     const data = await apiTerminal(cmd);
 
-    kernelState.cwd = data.cwd;
+    kernelState.cwd = data.cwd || kernelState.cwd;
 
     kernelState.terminalStream.push({
         id: crypto.randomUUID(),
         command: cmd,
-        cwd: data.cwd,
+        cwd: kernelState.cwd,
         status: "done",
         output: formatOutput(data),
         timestamp: Date.now()
@@ -201,7 +171,7 @@ async function runTerminal(cmd) {
     refreshExplorer();
 }
 
-/* ---------------- FORMAT OUTPUT ---------------- */
+/* ---------------- FORMAT ---------------- */
 
 function formatOutput(data) {
     const output = data.output;
@@ -209,9 +179,7 @@ function formatOutput(data) {
     if (!output) return [];
 
     if (typeof output === "string") {
-        return output.split("\n").map(x => ({
-            label: x
-        }));
+        return output.split("\n").map(x => ({ label: x }));
     }
 
     if (Array.isArray(output)) {
@@ -225,87 +193,7 @@ function formatOutput(data) {
     return [{ label: JSON.stringify(output) }];
 }
 
-
-function createBlock(block) {
-
-    const wrapper = document.createElement("div");
-    wrapper.className = "term-block";
-
-    // HEADER
-    const header = document.createElement("div");
-    header.className = "term-header";
-
-    header.textContent =
-        `▸ ${block.command} [${block.status}] @ ${block.cwd}`;
-
-    // OUTPUT
-    const output = document.createElement("div");
-    output.className = "term-output";
-
-    // NORMAL OUTPUT
-    (block.output || []).forEach(line => {
-
-        const div = document.createElement("div");
-
-        div.textContent =
-            typeof line === "string"
-                ? line
-                : line.label;
-
-        output.appendChild(div);
-    });
-
-    // AI HINTS
-    if (block.ai_hints?.length) {
-
-        const hints = document.createElement("div");
-
-        hints.style.color = "#ffd166";
-        hints.style.marginTop = "10px";
-
-        block.ai_hints.forEach(hint => {
-
-            const div = document.createElement("div");
-
-            div.textContent = "AI: " + hint;
-
-            hints.appendChild(div);
-        });
-
-        output.appendChild(hints);
-    }
-
-    // COLLAPSE
-    header.onclick = () => {
-
-        output.style.display =
-            output.style.display === "none"
-                ? "block"
-                : "none";
-    };
-
-    wrapper.appendChild(header);
-    wrapper.appendChild(output);
-
-    return wrapper;
-}
-/* ---------------- RENDER TERMINAL ---------------- */
-
-function renderTerminal() {
-
-    terminal.innerHTML = "";
-
-    kernelState.terminalStream.forEach(block => {
-
-        const div = createBlock(block);
-
-        terminal.appendChild(div);
-    });
-
-    terminal.scrollTop = terminal.scrollHeight;
-}
-
-/* ---------------- BLOCK RENDER ---------------- */
+/* ---------------- TERMINAL BLOCK ---------------- */
 
 function createBlock(block) {
     const wrapper = document.createElement("div");
@@ -336,6 +224,18 @@ function createBlock(block) {
     return wrapper;
 }
 
+/* ---------------- RENDER ---------------- */
+
+function renderTerminal() {
+    terminal.innerHTML = "";
+
+    kernelState.terminalStream.forEach(block => {
+        terminal.appendChild(createBlock(block));
+    });
+
+    terminal.scrollTop = terminal.scrollHeight;
+}
+
 /* ---------------- CHAT ---------------- */
 
 async function sendChat() {
@@ -346,14 +246,16 @@ async function sendChat() {
 
     addMsg("You: " + msg, "user");
 
-    const res = await fetch("/chat", {
+    const res = await fetch("/input", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: msg })
+        body: JSON.stringify({ input: msg })
     });
 
     const data = await res.json();
-    addMsg("AI: " + data.response, "ai");
+
+    // FIX: backend uses "data", not "response"
+    addMsg("AI: " + (data.data ?? JSON.stringify(data)), "ai");
 }
 
 function addMsg(text, type) {
@@ -364,17 +266,20 @@ function addMsg(text, type) {
     chatBox.scrollTop = chatBox.scrollHeight;
 }
 
-/* ---------------- EXPLORER (basic placeholder) ---------------- */
+/* ---------------- EXPLORER ---------------- */
 
 async function refreshExplorer() {
-    const res = await fetch("/fs/tree");
-    const data = await res.json();
+    try {
+        const res = await fetch("/fs/tree");
+        const data = await res.json();
 
-    kernelState.cwd = data.cwd;
-    fileTree.textContent = JSON.stringify(data.tree, null, 2);
+        kernelState.cwd = data.cwd || kernelState.cwd;
+        fileTree.textContent = JSON.stringify(data.tree, null, 2);
+    } catch (e) {
+        fileTree.textContent = "filesystem unavailable";
+    }
 }
 
-/* INIT */
 refreshExplorer();
 
 </script>
