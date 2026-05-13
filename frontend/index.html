@@ -1,287 +1,450 @@
 <!DOCTYPE html>
 <html>
 <head>
-<title>Nexaris Terminal</title>
+<title>Nexaris IDE</title>
 
 <style>
+* {
+    box-sizing: border-box;
+}
+
 body {
     margin: 0;
-    font-family: Arial;
+    font-family: Arial, sans-serif;
     background: #0f0f0f;
-    color: white;
+    color: #f5f5f5;
     display: flex;
-    justify-content: center;
+    height: 100vh;
 }
 
-.container {
-    width: 900px;
-    margin-top: 20px;
+/* SIDEBAR / EXPLORER (C – wide) */
+#sidebar {
+    width: 420px;
+    background: #181818;
+    border-right: 1px solid #262626;
+    padding: 10px;
     display: flex;
     flex-direction: column;
-    gap: 16px;
 }
 
-.panel {
-    border: 1px solid #333;
-    border-radius: 8px;
-    padding: 12px;
-    background: #151515;
+#sidebar h2 {
+    margin: 0 0 10px 0;
+    font-size: 16px;
 }
 
-h2 { margin: 0 0 10px 0; }
-
-/* CHAT */
-#chatBox {
-    height: 180px;
-    overflow-y: auto;
-    background: #111;
-    padding: 10px;
-    border: 1px solid #222;
-}
-
-.msg { margin: 5px 0; white-space: pre-wrap; }
-.user { color: #4fc3f7; }
-.ai { color: #81c784; }
-
-/* TERMINAL */
-#terminalOutput {
-    height: 320px;
-    overflow-y: auto;
-    background: black;
-    color: #00ff99;
-    padding: 10px;
-    font-family: monospace;
-    border: 1px solid #222;
-}
-
-.term-block {
-    border-bottom: 1px solid #222;
-    padding: 6px 0;
-}
-
-.term-header {
-    cursor: pointer;
-    color: #00ff99;
-}
-
-.term-output {
-    padding-left: 12px;
-    color: #ccc;
-}
-
-/* EXPLORER */
 #fileTree {
+    flex: 1;
+    overflow-y: auto;
     font-family: monospace;
     font-size: 13px;
+}
+
+.folder {
+    color: #ffcc66;
+    cursor: pointer;
+    margin: 2px 0;
+}
+
+.file {
+    color: #9cdcfe;
+    cursor: pointer;
+    margin: 2px 0 2px 14px;
+}
+
+/* MAIN AREA */
+#main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+}
+
+/* STREAM (CHAT + TERMINAL) */
+#stream {
+    flex: 1;
+    overflow-y: auto;
+    padding: 12px 16px;
+}
+
+/* BLOCKS */
+.block {
+    border-radius: 8px;
+    padding: 10px 12px;
+    margin-bottom: 10px;
+    background: #151515;
+    border: 1px solid #262626;
+}
+
+.block-header {
+    font-size: 12px;
+    opacity: 0.8;
+    margin-bottom: 6px;
+    display: flex;
+    justify-content: space-between;
+}
+
+.block-header span.left {
+    color: #888;
+}
+
+.block-header span.right {
+    color: #555;
+}
+
+.block-body {
+    white-space: pre-wrap;
+    font-family: monospace;
+    font-size: 13px;
+}
+
+/* USER / AI STYLES */
+.block.user {
+    border-color: #3f51b5;
+    background: #141726;
+}
+
+.block.ai {
+    border-color: #2e7d32;
+    background: #122016;
+}
+
+/* INPUT BAR */
+#inputBar {
+    border-top: 1px solid #262626;
+    padding: 10px;
+    background: #151515;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+}
+
+#modeHint {
+    font-size: 11px;
+    color: #888;
+    margin-bottom: 4px;
+}
+
+#inputWrapper {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+}
+
+#input {
+    width: 100%;
+    padding: 8px 10px;
+    background: #101010;
+    border: 1px solid #333;
+    border-radius: 4px;
+    color: #f5f5f5;
+    font-family: monospace;
+}
+
+button {
+    padding: 8px 14px;
+    background: #2e7d32;
+    border: none;
+    border-radius: 4px;
+    color: white;
+    cursor: pointer;
+    font-size: 13px;
+}
+
+button:hover {
+    background: #388e3c;
 }
 </style>
 </head>
 
 <body>
 
-<div class="container">
+<!-- EXPLORER SIDEBAR -->
+<div id="sidebar">
+    <h2>Explorer</h2>
+    <div id="fileTree"></div>
+</div>
 
-    <!-- CHAT -->
-    <div class="panel">
-        <h2>Chat</h2>
-        <div id="chatBox"></div>
-        <input id="chatInput" placeholder="chat..." />
-        <button onclick="sendChat()">Send</button>
+<!-- MAIN AREA -->
+<div id="main">
+    <div id="stream"></div>
+
+    <div id="inputBar">
+        <div id="inputWrapper">
+            <div id="modeHint">
+                Type a question for AI, or a command (prefix with <code>$</code> to force terminal).
+            </div>
+            <input id="input" placeholder="Ask Nexaris or run a command (e.g. `ls`, `$ ls`, `how do I list files?`)">
+        </div>
+        <button id="runBtn">Run</button>
     </div>
-
-    <!-- TERMINAL -->
-    <div class="panel">
-        <h2>Terminal</h2>
-        <input id="terminalInput" placeholder="command..." />
-        <button onclick="runTerminalFromInput()">Run</button>
-        <div id="terminalOutput"></div>
-    </div>
-
-    <!-- EXPLORER -->
-    <div class="panel">
-        <h2>Explorer</h2>
-        <div id="fileTree"></div>
-    </div>
-
 </div>
 
 <script>
+const streamEl = document.getElementById("stream");
+const inputEl = document.getElementById("input");
+const runBtn = document.getElementById("runBtn");
+const fileTreeEl = document.getElementById("fileTree");
 
-let kernelState = {
+let state = {
     cwd: "",
-    terminalStream: [],
+    stream: []   // { id, kind: 'chat'|'terminal', role, command, output, cwd, timestamp }
 };
 
-/* ---------------- DOM ---------------- */
+/* ---------- HELPERS ---------- */
 
-const chatInput = document.getElementById("chatInput");
-const chatBox = document.getElementById("chatBox");
+function nowLabel() {
+    const d = new Date();
+    return d.toLocaleTimeString();
+}
 
-const terminalInput = document.getElementById("terminalInput");
-const terminal = document.getElementById("terminalOutput");
+function addBlock(block) {
+    state.stream.push(block);
+    renderStream();
+}
 
-const fileTree = document.getElementById("fileTree");
+function renderStream() {
+    streamEl.innerHTML = "";
 
-/* ---------------- ENTER KEY ---------------- */
+    state.stream.forEach(block => {
+        const wrapper = document.createElement("div");
+        wrapper.className = "block " + (block.role || "");
 
-terminalInput.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") {
+        const header = document.createElement("div");
+        header.className = "block-header";
+
+        const left = document.createElement("span");
+        left.className = "left";
+
+        if (block.kind === "terminal") {
+            left.textContent = `▸ ${block.command} @ ${block.cwd}`;
+        } else if (block.kind === "chat") {
+            left.textContent = block.role === "user" ? "You" : "AI";
+        }
+
+        const right = document.createElement("span");
+        right.className = "right";
+        right.textContent = nowLabel();
+
+        header.appendChild(left);
+        header.appendChild(right);
+
+        const body = document.createElement("div");
+        body.className = "block-body";
+        body.textContent = block.output;
+
+        wrapper.appendChild(header);
+        wrapper.appendChild(body);
+
+        streamEl.appendChild(wrapper);
+    });
+
+    streamEl.scrollTop = streamEl.scrollHeight;
+}
+
+/* ---------- EXPLORER ---------- */
+
+function renderExplorer(list) {
+    fileTreeEl.innerHTML = "";
+
+    if (!Array.isArray(list)) {
+        fileTreeEl.textContent = "No filesystem data.";
+        return;
+    }
+
+    list.forEach(item => {
+        const div = document.createElement("div");
+
+        if (item.type === "dir") {
+            div.className = "folder";
+            div.textContent = "📁 " + item.name;
+        } else {
+            div.className = "file";
+            div.textContent = "📄 " + item.name;
+        }
+
+        fileTreeEl.appendChild(div);
+    });
+}
+
+/* ---------- ROUTING LOGIC ---------- */
+
+function isLikelyCommand(text) {
+    const trimmed = text.trim();
+    if (!trimmed) return false;
+
+    if (trimmed.startsWith("$")) return true;
+
+    const firstWord = trimmed.split(/\s+/)[0];
+    const commonCommands = ["ls", "cd", "cat", "pwd", "mkdir", "rm", "touch", "python", "pip"];
+    return commonCommands.includes(firstWord);
+}
+
+function wantsCommandOnly(text) {
+    const t = text.toLowerCase();
+    return t.includes("give me the command") ||
+           t.includes("just the command") ||
+           t.includes("only the command") ||
+           t.match(/\bcommand\b/) && t.match(/\bfor\b/);
+}
+
+/* ---------- INPUT HANDLING ---------- */
+
+runBtn.onclick = handleInput;
+inputEl.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) {
         e.preventDefault();
-        runTerminalFromInput();
+        handleInput();
     }
 });
 
-/* ---------------- API ---------------- */
+async function handleInput() {
+    const raw = inputEl.value;
+    const text = raw.trim();
+    if (!text) return;
 
-async function apiTerminal(cmd) {
-    const res = await fetch("/terminal", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ command: cmd })
-    });
+    inputEl.value = "";
 
-    return await res.json();
+    // Decide route: terminal vs chat
+    if (text.startsWith("$") || isLikelyCommand(text) && !text.endsWith("?")) {
+        // Terminal path
+        const cmd = text.startsWith("$") ? text.slice(1).trim() : text;
+        await runTerminal(cmd);
+    } else {
+        // Chat path
+        await runChat(text);
+    }
 }
 
-/* ---------------- TERMINAL ---------------- */
-
-function runTerminalFromInput() {
-    const cmd = terminalInput.value.trim();
-    if (!cmd) return;
-
-    terminalInput.value = "";
-    runTerminal(cmd);
-}
+/* ---------- TERMINAL ---------- */
 
 async function runTerminal(cmd) {
-    const data = await apiTerminal(cmd);
-
-    kernelState.cwd = data.cwd || kernelState.cwd;
-
-    kernelState.terminalStream.push({
+    // Show user block in stream
+    addBlock({
         id: crypto.randomUUID(),
+        kind: "terminal",
+        role: "user",
         command: cmd,
-        cwd: kernelState.cwd,
-        status: "done",
-        output: formatOutput(data),
+        cwd: state.cwd || "~",
+        output: cmd,
         timestamp: Date.now()
     });
 
-    renderTerminal();
-    refreshExplorer();
-}
-
-/* ---------------- FORMAT ---------------- */
-
-function formatOutput(data) {
-    const output = data.output;
-
-    if (!output) return [];
-
-    if (typeof output === "string") {
-        return output.split("\n").map(x => ({ label: x }));
-    }
-
-    if (Array.isArray(output)) {
-        return output.map(item => ({
-            label: typeof item === "string"
-                ? item
-                : (item.name || item.label || JSON.stringify(item))
-        }));
-    }
-
-    return [{ label: JSON.stringify(output) }];
-}
-
-/* ---------------- TERMINAL BLOCK ---------------- */
-
-function createBlock(block) {
-    const wrapper = document.createElement("div");
-    wrapper.className = "term-block";
-
-    const header = document.createElement("div");
-    header.className = "term-header";
-    header.textContent =
-        `▸ ${block.command} [${block.status}] @ ${block.cwd}`;
-
-    const output = document.createElement("div");
-    output.className = "term-output";
-
-    (block.output || []).forEach(line => {
-        const div = document.createElement("div");
-        div.textContent = line.label;
-        output.appendChild(div);
-    });
-
-    header.onclick = () => {
-        output.style.display =
-            output.style.display === "none" ? "block" : "none";
-    };
-
-    wrapper.appendChild(header);
-    wrapper.appendChild(output);
-
-    return wrapper;
-}
-
-/* ---------------- RENDER ---------------- */
-
-function renderTerminal() {
-    terminal.innerHTML = "";
-
-    kernelState.terminalStream.forEach(block => {
-        terminal.appendChild(createBlock(block));
-    });
-
-    terminal.scrollTop = terminal.scrollHeight;
-}
-
-/* ---------------- CHAT ---------------- */
-
-async function sendChat() {
-    const msg = chatInput.value.trim();
-    if (!msg) return;
-
-    chatInput.value = "";
-
-    addMsg("You: " + msg, "user");
-
-    const res = await fetch("/input", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ input: msg })
-    });
-
-    const data = await res.json();
-
-    // FIX: backend uses "data", not "response"
-    addMsg("AI: " + (data.data ?? JSON.stringify(data)), "ai");
-}
-
-function addMsg(text, type) {
-    const div = document.createElement("div");
-    div.className = "msg " + type;
-    div.textContent = text;
-    chatBox.appendChild(div);
-    chatBox.scrollTop = chatBox.scrollHeight;
-}
-
-/* ---------------- EXPLORER ---------------- */
-
-async function refreshExplorer() {
     try {
-        const res = await fetch("/fs/tree");
+        const res = await fetch("/terminal", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ command: cmd })
+        });
+
+        const packet = await res.json();
+
+        state.cwd = packet.cwd || state.cwd;
+
+        // Terminal output formatting
+        let out = "";
+
+        if (Array.isArray(packet.data?.output)) {
+            // If it's ls-style structured output
+            if (packet.data.output.length && packet.data.output[0].name && packet.data.output[0].type) {
+                out = packet.data.output
+                    .map(item => (item.type === "dir" ? "📁 " : "📄 ") + item.name)
+                    .join("\n");
+
+                // Update explorer from ls
+                renderExplorer(packet.data.output);
+            } else {
+                out = packet.data.output
+                    .map(x => typeof x === "string" ? x : JSON.stringify(x))
+                    .join("\n");
+            }
+        } else if (typeof packet.data?.output === "string") {
+            out = packet.data.output;
+        } else {
+            out = JSON.stringify(packet.data ?? packet, null, 2);
+        }
+
+        addBlock({
+            id: crypto.randomUUID(),
+            kind: "terminal",
+            role: "ai",
+            command: cmd,
+            cwd: state.cwd || "~",
+            output: out,
+            timestamp: Date.now()
+        });
+
+    } catch (err) {
+        addBlock({
+            id: crypto.randomUUID(),
+            kind: "terminal",
+            role: "ai",
+            command: cmd,
+            cwd: state.cwd || "~",
+            output: "Terminal error: " + String(err),
+            timestamp: Date.now()
+        });
+    }
+}
+
+/* ---------- CHAT ---------- */
+
+async function runChat(msg) {
+    // User message
+    addBlock({
+        id: crypto.randomUUID(),
+        kind: "chat",
+        role: "user",
+        output: msg,
+        timestamp: Date.now()
+    });
+
+    try {
+        const res = await fetch("/input", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ input: msg })
+        });
+
         const data = await res.json();
 
-        kernelState.cwd = data.cwd || kernelState.cwd;
-        fileTree.textContent = JSON.stringify(data.tree, null, 2);
-    } catch (e) {
-        fileTree.textContent = "filesystem unavailable";
+        // Extract reply safely
+        let reply = data.data?.output ?? data.output ?? data.data ?? data;
+
+        // If backend returns list, join it
+        if (Array.isArray(reply)) {
+            reply = reply
+                .map(x => typeof x === "string" ? x : JSON.stringify(x))
+                .join("\n");
+        } else if (typeof reply === "object") {
+            reply = JSON.stringify(reply, null, 2);
+        }
+
+        // Behavioral rule: only give commands when asked
+        if (!wantsCommandOnly(msg)) {
+            // If AI response looks like only a command but user didn't ask for that,
+            // we can prepend a short explanation.
+            if (typeof reply === "string" && reply.trim().match(/^(\$?\s*\w+)/) && reply.trim().length < 40) {
+                reply = "Here’s a command you might use, but let me explain when and why:\n\n" + reply;
+            }
+        }
+
+        addBlock({
+            id: crypto.randomUUID(),
+            kind: "chat",
+            role: "ai",
+            output: reply,
+            timestamp: Date.now()
+        });
+
+    } catch (err) {
+        addBlock({
+            id: crypto.randomUUID(),
+            kind: "chat",
+            role: "ai",
+            output: "AI error: " + String(err),
+            timestamp: Date.now()
+        });
     }
 }
-
-refreshExplorer();
-
 </script>
 
 </body>

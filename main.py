@@ -5,11 +5,20 @@ from kernel.router import route
 from kernel.state import KernelState
 from kernel.executor import Executor
 from kernel.event_bus import EventBus
-from kernel.registry import REGISTRY
 from kernel.safety import Policy as policy
+from kernel.op_registry import OpRegistry
+
+from kernel.ops.cd_ops import op_cd
+from kernel.ops.ls_ops import op_ls
+from kernel.ops.print_ops import op_print
+from kernel.terminal import run_terminal
+
 import sys
 
-print("BOOTING NEXARIS", sys.version)
+OPS = OpRegistry()
+OPS.register("cd", op_cd)
+OPS.register("ls", op_ls)
+OPS.register("print", op_print)
 
 app = FastAPI()
 
@@ -18,7 +27,7 @@ event_bus = EventBus()
 policy = policy()
 
 STATE.executor = Executor(
-    registry=REGISTRY,
+    registry=OPS,
     event_bus=event_bus,
     state=STATE,
     policy=policy
@@ -32,16 +41,26 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# ================= SINGLE ENTRY POINT =================
+@app.post("/terminal")
+def terminal_route(req: dict):
+    command = req.get("command", "")
+    result = run_terminal(command, STATE)
+    return {
+        "cwd": result["cwd"],
+        "output": result["output"],
+        "status": "done"
+    }
+
+print("BOOTING NEXARIS", sys.version)
 
 @app.post("/input")
 def input_router(req: dict = Body(...)):
     message = req.get("input", "")
-
     event = route(message, STATE)
+
     if STATE.executor is None:
         return {"error": "Executor not initialized"}
-    # executor only runs structured plans
+
     if event.get("type") == "plan":
         result = STATE.executor.execute_plan(event["data"])
         return {
@@ -52,8 +71,11 @@ def input_router(req: dict = Body(...)):
 
     return event
 
-
 @app.get("/")
 def home():
     from fastapi.responses import FileResponse
     return FileResponse("frontend/index.html")
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(app, host="0.0.0.0", port=8000)

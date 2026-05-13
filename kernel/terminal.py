@@ -3,40 +3,39 @@ import os
 def run_terminal(command: str, state):
     cmd = command.strip()
 
+    def resp(output):
+        return {
+            "output": output,
+            "cwd": state.cwd,
+            "status": "done"
+        }
+
     # pwd
     if cmd == "pwd":
-        return {
-            "output": state.cwd,
-            "cwd": state.cwd
-        }
+        return resp(state.cwd)
 
     # ls
     if cmd == "ls":
         try:
             items = os.listdir(state.cwd)
-        except:
-            items = []
+        except Exception as e:
+            items = [f"error: {str(e)}"]
 
-        return {
-            "output": items,
-            "cwd": state.cwd
-        }
+        return resp({
+            "type": "list",
+            "data": items
+        })
 
     # cd
     if cmd.startswith("cd "):
         path = cmd[3:].strip()
-
-        new_path = os.path.abspath(os.path.join(state.cwd, path))
+        new_path = os.path.abspath(os.path.join(state.cwd, path)) if not os.path.isabs(path) else path
 
         if os.path.exists(new_path):
             state.cwd = new_path
+        else:
+            return resp(f"no such path: {new_path}")
 
-        return {
-            "output": state.cwd,
-            "cwd": state.cwd
-        }
+        return resp(state.cwd)
 
-    return {
-        "output": f"unknown command: {cmd}",
-        "cwd": state.cwd
-    }
+    return resp(f"unknown command: {cmd}")
